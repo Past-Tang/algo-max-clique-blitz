@@ -164,13 +164,16 @@ def solve_graph(n: int, m: int, adj: list[int]) -> int:
                     if best >= rem_n:
                         return forced + best
 
-    # Iterative k-core peeling: remove vertices with deg < best
+    # Iterative k-core peeling: O(1) skip if min degree >= best, else peel dead tail
     alive2 = alive
-    dead = 0
-    for v in order_desc:
-        if deg[v] < best:
-            dead |= bits[v]
-    if dead:
+    if deg[order_desc[-1]] < best:
+        dead = 0
+        for i in range(len(order_desc) - 1, -1, -1):
+            v = order_desc[i]
+            if deg[v] < best:
+                dead |= bits[v]
+            else:
+                break
         cur_deg = deg[:]
         while dead:
             alive2 ^= dead
@@ -265,6 +268,13 @@ def solve_graph(n: int, m: int, adj: list[int]) -> int:
     if nc <= best:
         return forced + best
 
+    # Fast cutoff before building comp1: single excess vertex in color class best + 1
+    if nc == best + 1:
+        cm_top = col_masks[best]
+        if not (cm_top & (cm_top - 1)):
+            if ((alive2 ^ cm_top) & cur_adj[cm_top.bit_length() - 1]).bit_count() < best:
+                return forced + best
+
     # Adaptive sparse-complement relabeling ONLY on large dense cores with a wide coloring gap
     do_relabel = False
     if nc - best >= 3 and k >= 30:
@@ -284,7 +294,8 @@ def solve_graph(n: int, m: int, adj: list[int]) -> int:
         for idx in range(k):
             orig = order[idx]
             seen |= bits[orig]
-            non_nb = (alive2 ^ seen) & ~cur_adj[orig]
+            unseen = alive2 ^ seen
+            non_nb = unseen ^ (unseen & cur_adj[orig])
             if non_nb:
                 ci_m = comp1[idx + 1]
                 bi = bits[idx]
